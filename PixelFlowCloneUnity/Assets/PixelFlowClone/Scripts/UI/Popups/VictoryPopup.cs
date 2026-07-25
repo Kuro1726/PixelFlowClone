@@ -1,6 +1,6 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
+using DG.Tweening;
 using PixelFlowClone.Managers;
 using PixelFlowClone.UI;
 using TMPro;
@@ -33,7 +33,7 @@ namespace PixelFlowClone.UI.Popups
 
         private const int CurrentPresentationVersion = 1;
         private const float DimAlpha = 0.72f;
-        private Coroutine _showAnimation;
+        private Sequence _showAnimation;
         private readonly List<CelebrationEffect> _effectPool = new List<CelebrationEffect>(24);
         private readonly List<CelebrationEffect> _activeEffects = new List<CelebrationEffect>(24);
         private Vector2 _contentRestPosition;
@@ -72,6 +72,7 @@ namespace PixelFlowClone.UI.Popups
 
         private void OnDestroy()
         {
+            StopCelebrationAnimation();
             if (UIManager.HasInstance)
                 UIManager.Instance.UnregisterPopup(PopupId.Victory, this);
             UnwireButtons();
@@ -343,18 +344,62 @@ namespace PixelFlowClone.UI.Popups
             SetDimAlpha(0f);
             _animatedContent.anchoredPosition = _contentRestPosition;
             _animatedContent.localScale = Vector3.one * 0.68f;
-            _showAnimation = StartCoroutine(PlayShowAnimation());
+
+            Canvas.ForceUpdateCanvases();
+            ScheduleCelebrationEffects();
+
+            float dimAlpha = 0f;
+            Sequence sequence = DOTween.Sequence().SetUpdate(true);
+            _showAnimation = sequence;
+            sequence.Join(
+                _animatedContent
+                    .DOScale(Vector3.one, 0.34f)
+                    .SetEase(Ease.OutBack));
+            sequence.Join(
+                DOTween.To(
+                        () => dimAlpha,
+                        value =>
+                        {
+                            dimAlpha = value;
+                            SetDimAlpha(value);
+                        },
+                        DimAlpha,
+                        0.19f)
+                    .SetEase(Ease.OutCubic));
+            sequence.Append(
+                DOTween.To(
+                        () => 0f,
+                        normalizedTime =>
+                        {
+                            if (_animatedContent == null)
+                                return;
+
+                            float strength = (1f - normalizedTime) * 8f;
+                            float x = Mathf.Sin(normalizedTime * Mathf.PI * 9f) * strength;
+                            float y = Mathf.Cos(normalizedTime * Mathf.PI * 7f) * strength * 0.45f;
+                            _animatedContent.anchoredPosition =
+                                _contentRestPosition + new Vector2(x, y);
+                        },
+                        1f,
+                        0.32f)
+                    .SetEase(Ease.Linear));
+            sequence.OnComplete(() =>
+            {
+                ResetAnimatedContent();
+                SetDimAlpha(DimAlpha);
+                if (_showAnimation == sequence)
+                    _showAnimation = null;
+            });
         }
 
         private void StopCelebrationAnimation()
         {
             if (_showAnimation != null)
             {
-                StopCoroutine(_showAnimation);
+                _showAnimation.Kill(false);
                 _showAnimation = null;
             }
 
-            StopAllCoroutines();
             ClearCelebrationEffects();
             ResetAnimatedContent();
         }
@@ -367,43 +412,6 @@ namespace PixelFlowClone.UI.Popups
             _animatedContent.localScale = Vector3.one;
             _animatedContent.localRotation = Quaternion.identity;
             _animatedContent.anchoredPosition = _contentRestPosition;
-        }
-
-        private IEnumerator PlayShowAnimation()
-        {
-            Canvas.ForceUpdateCanvases();
-            ScheduleCelebrationEffects();
-
-            float elapsed = 0f;
-            const float popDuration = 0.34f;
-            while (elapsed < popDuration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / popDuration);
-                float scale = Mathf.LerpUnclamped(0.68f, 1f, EaseOutBack(t));
-                _animatedContent.localScale = Vector3.one * scale;
-                SetDimAlpha(Mathf.Lerp(0f, DimAlpha, Mathf.Clamp01(t * 1.8f)));
-                yield return null;
-            }
-
-            _animatedContent.localScale = Vector3.one;
-            SetDimAlpha(DimAlpha);
-
-            elapsed = 0f;
-            const float shakeDuration = 0.32f;
-            while (elapsed < shakeDuration)
-            {
-                elapsed += Time.unscaledDeltaTime;
-                float t = Mathf.Clamp01(elapsed / shakeDuration);
-                float strength = (1f - t) * 8f;
-                float x = Mathf.Sin(t * Mathf.PI * 9f) * strength;
-                float y = Mathf.Cos(t * Mathf.PI * 7f) * strength * 0.45f;
-                _animatedContent.anchoredPosition = _contentRestPosition + new Vector2(x, y);
-                yield return null;
-            }
-
-            ResetAnimatedContent();
-            _showAnimation = null;
         }
 
         private void ScheduleCelebrationEffects()
@@ -617,14 +625,6 @@ namespace PixelFlowClone.UI.Popups
             color.b = 0f;
             color.a = alpha;
             _dimImage.color = color;
-        }
-
-        private static float EaseOutBack(float t)
-        {
-            const float c1 = 1.70158f;
-            const float c3 = c1 + 1f;
-            float x = t - 1f;
-            return 1f + c3 * x * x * x + c1 * x * x;
         }
 
         private static float EaseOutCubic(float t)

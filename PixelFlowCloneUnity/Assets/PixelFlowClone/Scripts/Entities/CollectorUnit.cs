@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using DG.Tweening;
 using PixelFlowClone.Conveyor;
 using PixelFlowClone.Core;
 using PixelFlowClone.Data;
@@ -18,6 +19,7 @@ namespace PixelFlowClone.Entities
     [RequireComponent(typeof(SpriteRenderer))]
     public class CollectorUnit : MonoBehaviour, ITappable
     {
+        private const string MovementVisualName = "MovementVisualPivot";
         private const string ShotShakeVisualName = "ShotShakeVisual";
 
         [SerializeField] private Rigidbody2D _rigidbody;
@@ -31,9 +33,19 @@ namespace PixelFlowClone.Entities
         [SerializeField] private float _spriteNoseAngleAtRest = 90f;
         [Tooltip("Seconds used to blend the collector's rotation while turning on the conveyor.")]
         [SerializeField] [Min(0f)] private float _turnSmoothTime = 0.12f;
-        [SerializeField] [Min(0.01f)] private float _shotShakeDuration = 0.12f;
-        [SerializeField] [Min(0f)] private float _shotShakeAmplitude = 0.045f;
-        [SerializeField] [Min(1f)] private float _shotShakeOscillations = 3f;
+        [Header("Dispatch Jump")]
+        [SerializeField] [Min(0.01f)] private float _dispatchJumpDuration = 0.46f;
+        [SerializeField] [Min(0f)] private float _dispatchJumpHeight = 0.7f;
+        [SerializeField] [Range(0.5f, 1f)] private float _dispatchTakeoffSquash = 0.84f;
+        [Header("Consume Feedback")]
+        [SerializeField] [Min(0.01f)] private float _consumeShakeDuration =
+            CollectorShotShakeAnimation.DefaultDurationSeconds;
+        [SerializeField] [Min(0f)] private float _consumeShakeAmplitude =
+            CollectorShotShakeAnimation.DefaultAmplitude;
+        [SerializeField] [Min(0f)] private float _consumeRecoilDistance = 0.09f;
+        [SerializeField] [Min(1)] private int _consumeShakeVibrato =
+            (int)CollectorShotShakeAnimation.DefaultOscillations;
+        [SerializeField] [Range(0f, 90f)] private float _consumeShakeRandomness = 22f;
 
         private readonly CollectorStateMachine _stateMachine = new();
         private Coroutine _exitRoutine;
@@ -46,10 +58,15 @@ namespace PixelFlowClone.Entities
         private bool _hasExitFlyDirectionOverride;
         private Vector2 _exitFlyDirectionOverride = Vector2.zero;
         private bool _isOnRoundedCorner;
+        private Transform _movementVisual;
+        private Vector3 _movementVisualRestLocalPosition;
+        private Quaternion _movementVisualRestLocalRotation = Quaternion.identity;
+        private Vector3 _movementVisualRestLocalScale = Vector3.one;
         private Transform _shotShakeVisual;
         private Vector3 _shotShakeRestLocalPosition;
-        private float _shotShakeElapsed;
-        private bool _isShotShakeActive;
+        private Sequence _dispatchJumpSequence;
+        private Sequence _shotShakeSequence;
+        private bool _isDispatchJumpActive;
         /// <summary>After first successful consume this lap, face inward until lap ends.</summary>
         private bool _faceInwardForRestOfLap;
         private bool _hasFacingTarget;
@@ -90,6 +107,9 @@ namespace PixelFlowClone.Entities
         /// </summary>
         public void OnTap()
         {
+            if (_dispatchJumpSequence != null)
+                return;
+
             Debug.Log($"[CollectorUnit] OnTap color={Color} capacity={Capacity} state={State}");
             Tapped?.Invoke(this);
         }
@@ -146,7 +166,7 @@ namespace PixelFlowClone.Entities
         {
             if (_rigidbody == null) _rigidbody = GetComponent<Rigidbody2D>();
             if (_spriteRenderer == null) _spriteRenderer = GetComponent<SpriteRenderer>();
-            ResolveShotShakeVisual();
+            ResolveVisualHierarchy();
             GameplayFontUtility.Apply(_capacityLabel);
             if (_capacityLabel != null)
             {
@@ -159,33 +179,21 @@ namespace PixelFlowClone.Entities
             _defaultScale = transform.localScale;
         }
 
-        private void LateUpdate()
-        {
-            if (!_isShotShakeActive || _shotShakeVisual == null)
-                return;
-
-            _shotShakeElapsed += Time.unscaledDeltaTime;
-            CollectorShotShakeFrame frame = CollectorShotShakeAnimation.Evaluate(
-                _shotShakeElapsed,
-                _shotShakeDuration,
-                _shotShakeAmplitude,
-                _shotShakeOscillations);
-
-            _shotShakeVisual.localPosition =
-                _shotShakeRestLocalPosition + (Vector3)frame.LocalOffset;
-
-            if (frame.IsComplete)
-                ResetShotShake();
-        }
-
         private void OnDisable()
         {
+            ResetDispatchJump();
+            ResetShotShake();
+        }
+
+        private void OnDestroy()
+        {
+            ResetDispatchJump();
             ResetShotShake();
         }
 
         private void FixedUpdate()
         {
-            if (State == CollectorState.OnConveyor)
+            if (State == CollectorState.OnConveyor && !_isDispatchJumpActive)
                 ConsumePreviewRequested?.Invoke(this);
         }
 
@@ -251,6 +259,7 @@ namespace PixelFlowClone.Entities
 
         public void OnSpawnFromPool()
         {
+            ResetDispatchJump();
             ResetShotShake();
             ResetExitOverrides();
             CurrentMoveDirection = Vector2.right;
@@ -271,7 +280,9 @@ namespace PixelFlowClone.Entities
             float speed,
             float reachEpsilon)
         {
-            if (State != CollectorState.OnConveyor || _rigidbody == null)
+            if (State != CollectorState.OnConveyor ||
+                _rigidbody == null ||
+                _isDispatchJumpActive)
                 return false;
 
             if (waypoints == null || waypoints.Count == 0)
@@ -436,7 +447,9 @@ namespace PixelFlowClone.Entities
             if (_capacityLabel == null)
                 return;
 
-            _capacityLabel.transform.position = transform.position + _capacityLabelWorldOffset;
+            Vector3 visualPosition =
+                _movementVisual != null ? _movementVisual.position : transform.position;
+            _capacityLabel.transform.position = visualPosition + _capacityLabelWorldOffset;
             _capacityLabel.transform.rotation = Quaternion.identity;
         }
 
@@ -647,6 +660,7 @@ namespace PixelFlowClone.Entities
 
         public void ResetFromPool()
         {
+            ResetDispatchJump();
             ResetShotShake();
             ResetExitOverrides();
 
@@ -688,21 +702,43 @@ namespace PixelFlowClone.Entities
                 _capacityLabel.text = Capacity.ToString();
         }
 
-        private void ResolveShotShakeVisual()
+        private void ResolveVisualHierarchy()
         {
             if (_spriteRenderer == null)
                 return;
 
+            _movementVisual = transform.Find(MovementVisualName);
+            if (_movementVisual == null)
+            {
+                var movementObject = new GameObject(MovementVisualName);
+                movementObject.layer = gameObject.layer;
+                _movementVisual = movementObject.transform;
+                _movementVisual.SetParent(transform, false);
+            }
+
+            _movementVisualRestLocalPosition = _movementVisual.localPosition;
+            _movementVisualRestLocalRotation = _movementVisual.localRotation;
+            _movementVisualRestLocalScale = _movementVisual.localScale;
+            if (_capacityLabel != null && _capacityLabel.transform.parent != _movementVisual)
+                _capacityLabel.transform.SetParent(_movementVisual, true);
+
             if (_spriteRenderer.transform != transform)
             {
+                if (_spriteRenderer.transform.parent != _movementVisual)
+                    _spriteRenderer.transform.SetParent(_movementVisual, true);
                 CacheShotShakeVisual(_spriteRenderer.transform);
                 return;
             }
 
-            Transform existingVisual = transform.Find(ShotShakeVisualName);
+            Transform existingVisual = _movementVisual.Find(ShotShakeVisualName);
+            if (existingVisual == null)
+                existingVisual = transform.Find(ShotShakeVisualName);
+
             if (existingVisual != null &&
                 existingVisual.TryGetComponent(out SpriteRenderer existingRenderer))
             {
+                if (existingVisual.parent != _movementVisual)
+                    existingVisual.SetParent(_movementVisual, true);
                 _spriteRenderer.enabled = false;
                 _spriteRenderer = existingRenderer;
                 CacheShotShakeVisual(existingVisual);
@@ -712,7 +748,7 @@ namespace PixelFlowClone.Entities
             SpriteRenderer sourceRenderer = _spriteRenderer;
             var visualObject = new GameObject(ShotShakeVisualName);
             visualObject.layer = gameObject.layer;
-            visualObject.transform.SetParent(transform, false);
+            visualObject.transform.SetParent(_movementVisual, false);
 
             SpriteRenderer visualRenderer = visualObject.AddComponent<SpriteRenderer>();
             CopySpriteRenderer(sourceRenderer, visualRenderer);
@@ -744,20 +780,223 @@ namespace PixelFlowClone.Entities
             target.enabled = source.enabled;
         }
 
+        /// <summary>Returns the current pig visual position before gameplay placement changes.</summary>
+        public Vector3 GetVisualWorldPosition()
+        {
+            return _movementVisual != null ? _movementVisual.position : transform.position;
+        }
+
+        /// <summary>Returns the current pig facing before gameplay placement changes.</summary>
+        public Quaternion GetVisualWorldRotation()
+        {
+            if (_shotShakeVisual != null)
+                return _shotShakeVisual.rotation;
+
+            return _movementVisual != null ? _movementVisual.rotation : transform.rotation;
+        }
+
+        /// <summary>
+        /// Holds conveyor movement while the pig and capacity label jump from their previous position.
+        /// </summary>
+        public void PlayDispatchJumpFrom(Vector3 sourceWorldPosition)
+        {
+            PlayTransferJumpFrom(
+                sourceWorldPosition,
+                Quaternion.identity,
+                landOnConveyor: true);
+        }
+
+        /// <summary>
+        /// Jumps from the conveyor into a queue slot while rotating smoothly back to the front pose.
+        /// </summary>
+        public void PlayQueueJumpFrom(
+            Vector3 sourceWorldPosition,
+            Quaternion sourceWorldRotation)
+        {
+            PlayTransferJumpFrom(
+                sourceWorldPosition,
+                sourceWorldRotation,
+                landOnConveyor: false);
+        }
+
+        private void PlayTransferJumpFrom(
+            Vector3 sourceWorldPosition,
+            Quaternion sourceWorldRotation,
+            bool landOnConveyor)
+        {
+            if (_movementVisual == null || !isActiveAndEnabled)
+                return;
+
+            if (_rejectShakeRoutine != null)
+            {
+                StopCoroutine(_rejectShakeRoutine);
+                _rejectShakeRoutine = null;
+            }
+
+            ResetDispatchJump();
+            ResetFacing();
+
+            float duration = Mathf.Max(0.01f, _dispatchJumpDuration);
+            float jumpHeight = Mathf.Max(0f, _dispatchJumpHeight);
+            float takeoffDuration = Mathf.Min(0.09f, duration * 0.25f);
+            Vector3 restScale = _movementVisualRestLocalScale;
+            Vector3 takeoffScale = new Vector3(
+                restScale.x * Mathf.Clamp(_dispatchTakeoffSquash, 0.5f, 1f),
+                restScale.y * 1.12f,
+                restScale.z);
+
+            _movementVisual.position = sourceWorldPosition;
+            _movementVisual.rotation = sourceWorldRotation;
+            _movementVisual.localScale = restScale;
+            _isDispatchJumpActive = landOnConveyor;
+            SnapCapacityLabelAbove();
+
+            Sequence sequence = DOTween.Sequence();
+            _dispatchJumpSequence = sequence;
+
+            Tween travelTween = DOTween.To(
+                    () => 0f,
+                    normalizedTime =>
+                    {
+                        if (_movementVisual == null)
+                            return;
+
+                        Vector3 targetWorldPosition =
+                            transform.TransformPoint(_movementVisualRestLocalPosition);
+                        Quaternion targetWorldRotation =
+                            transform.rotation * _movementVisualRestLocalRotation;
+                        float travel = 1f - Mathf.Pow(1f - normalizedTime, 3f);
+                        float rotationTravel =
+                            0.5f - Mathf.Cos(normalizedTime * Mathf.PI) * 0.5f;
+                        Vector3 position = Vector3.LerpUnclamped(
+                            sourceWorldPosition,
+                            targetWorldPosition,
+                            travel);
+                        position += Vector3.up *
+                                    (Mathf.Sin(normalizedTime * Mathf.PI) * jumpHeight);
+                        _movementVisual.position = position;
+                        _movementVisual.rotation = Quaternion.SlerpUnclamped(
+                            sourceWorldRotation,
+                            targetWorldRotation,
+                            rotationTravel);
+                        SnapCapacityLabelAbove();
+                    },
+                    1f,
+                    duration)
+                .SetEase(Ease.Linear);
+
+            sequence.Join(travelTween);
+            sequence.Insert(
+                0f,
+                _movementVisual.DOScale(takeoffScale, takeoffDuration).SetEase(Ease.OutQuad));
+            sequence.Insert(
+                takeoffDuration,
+                _movementVisual
+                    .DOScale(restScale, Mathf.Max(0.01f, duration - takeoffDuration))
+                    .SetEase(Ease.OutBack));
+            sequence.OnUpdate(SnapCapacityLabelAbove);
+            sequence.OnComplete(() =>
+            {
+                if (_dispatchJumpSequence != sequence)
+                    return;
+
+                _dispatchJumpSequence = null;
+                CompleteTransferLanding(landOnConveyor);
+            });
+        }
+
+        private void CompleteTransferLanding(bool landOnConveyor)
+        {
+            if (_movementVisual != null)
+            {
+                _movementVisual.localPosition = _movementVisualRestLocalPosition;
+                _movementVisual.localRotation = _movementVisualRestLocalRotation;
+                _movementVisual.localScale = _movementVisualRestLocalScale;
+            }
+
+            _isDispatchJumpActive = false;
+            _faceInwardForRestOfLap = false;
+            if (landOnConveyor && State == CollectorState.OnConveyor)
+                SetFacingTarget(CurrentMoveDirection, true);
+            else
+                ResetFacing();
+
+            SnapCapacityLabelAbove();
+        }
+
+        private void ResetDispatchJump()
+        {
+            if (_dispatchJumpSequence != null)
+            {
+                _dispatchJumpSequence.Kill(false);
+                _dispatchJumpSequence = null;
+            }
+
+            _isDispatchJumpActive = false;
+            if (_movementVisual == null)
+                return;
+
+            _movementVisual.localPosition = _movementVisualRestLocalPosition;
+            _movementVisual.localRotation = _movementVisualRestLocalRotation;
+            _movementVisual.localScale = _movementVisualRestLocalScale;
+            SnapCapacityLabelAbove();
+        }
+
         public void PlayShotShake()
         {
             if (_shotShakeVisual == null || !isActiveAndEnabled)
                 return;
 
-            _shotShakeVisual.localPosition = _shotShakeRestLocalPosition;
-            _shotShakeElapsed = 0f;
-            _isShotShakeActive = true;
+            ResetShotShake();
+
+            float duration = Mathf.Max(0.01f, _consumeShakeDuration);
+            float recoilDuration = duration * 0.18f;
+            float shakeDuration = duration * 0.57f;
+            float recoverDuration = Mathf.Max(0.01f, duration - recoilDuration - shakeDuration);
+            Vector3 recoilPosition =
+                _shotShakeRestLocalPosition +
+                Vector3.down * Mathf.Max(0f, _consumeRecoilDistance);
+            Vector3 shakeStrength = new Vector3(
+                Mathf.Max(0f, _consumeShakeAmplitude),
+                Mathf.Max(0f, _consumeShakeAmplitude) * 0.7f,
+                0f);
+
+            Sequence sequence = DOTween.Sequence();
+            _shotShakeSequence = sequence;
+            sequence.Append(
+                _shotShakeVisual
+                    .DOLocalMove(recoilPosition, recoilDuration)
+                    .SetEase(Ease.OutQuad));
+            sequence.Append(
+                _shotShakeVisual.DOShakePosition(
+                    shakeDuration,
+                    shakeStrength,
+                    Mathf.Max(1, _consumeShakeVibrato),
+                    Mathf.Clamp(_consumeShakeRandomness, 0f, 90f),
+                    false,
+                    true,
+                    ShakeRandomnessMode.Harmonic));
+            sequence.Append(
+                _shotShakeVisual
+                    .DOLocalMove(_shotShakeRestLocalPosition, recoverDuration)
+                    .SetEase(Ease.OutBack));
+            sequence.OnComplete(() =>
+            {
+                if (_shotShakeVisual != null)
+                    _shotShakeVisual.localPosition = _shotShakeRestLocalPosition;
+
+                if (_shotShakeSequence == sequence)
+                    _shotShakeSequence = null;
+            });
         }
 
         private void ResetShotShake()
         {
-            _isShotShakeActive = false;
-            _shotShakeElapsed = 0f;
+            if (_shotShakeSequence != null)
+            {
+                _shotShakeSequence.Kill(false);
+                _shotShakeSequence = null;
+            }
 
             if (_shotShakeVisual != null)
                 _shotShakeVisual.localPosition = _shotShakeRestLocalPosition;

@@ -16,9 +16,9 @@ namespace PixelFlowClone.Entities
 
     public static class CollectorShotShakeAnimation
     {
-        public const float DefaultDurationSeconds = 0.12f;
-        public const float DefaultAmplitude = 0.045f;
-        public const float DefaultOscillations = 3f;
+        public const float DefaultDurationSeconds = 0.24f;
+        public const float DefaultAmplitude = 0.1f;
+        public const float DefaultOscillations = 9f;
 
         private const float MinimumDurationSeconds = 0.01f;
         private const float MinimumOscillations = 1f;

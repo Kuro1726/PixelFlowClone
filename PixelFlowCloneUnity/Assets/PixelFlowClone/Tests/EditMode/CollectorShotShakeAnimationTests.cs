@@ -17,17 +17,17 @@ namespace PixelFlowClone.Tests.EditMode
         }
 
         [Test]
-        public void Defaults_ForLightCollectorRecoil_MatchApprovedFeelBrief()
+        public void Defaults_ForStrongCollectorRecoil_MatchApprovedFeelBrief()
         {
             Assert.That(
                 CollectorShotShakeAnimation.DefaultDurationSeconds,
-                Is.EqualTo(0.12f).Within(0.001f));
+                Is.EqualTo(0.24f).Within(0.001f));
             Assert.That(
                 CollectorShotShakeAnimation.DefaultAmplitude,
-                Is.EqualTo(0.045f).Within(0.001f));
+                Is.EqualTo(0.1f).Within(0.001f));
             Assert.That(
                 CollectorShotShakeAnimation.DefaultOscillations,
-                Is.EqualTo(3f).Within(0.001f));
+                Is.EqualTo(9f).Within(0.001f));
         }
 
         [Test]
@@ -35,7 +35,7 @@ namespace PixelFlowClone.Tests.EditMode
         {
             float duration = CollectorShotShakeAnimation.DefaultDurationSeconds;
             CollectorShotShakeFrame frame = CollectorShotShakeAnimation.Evaluate(
-                duration / 12f,
+                duration / (4f * CollectorShotShakeAnimation.DefaultOscillations),
                 duration,
                 CollectorShotShakeAnimation.DefaultAmplitude,
                 CollectorShotShakeAnimation.DefaultOscillations);
@@ -53,12 +53,12 @@ namespace PixelFlowClone.Tests.EditMode
         {
             float duration = CollectorShotShakeAnimation.DefaultDurationSeconds;
             CollectorShotShakeFrame earlyFrame = CollectorShotShakeAnimation.Evaluate(
-                duration / 12f,
+                duration / (4f * CollectorShotShakeAnimation.DefaultOscillations),
                 duration,
                 CollectorShotShakeAnimation.DefaultAmplitude,
                 CollectorShotShakeAnimation.DefaultOscillations);
             CollectorShotShakeFrame lateFrame = CollectorShotShakeAnimation.Evaluate(
-                duration * 5f / 12f,
+                duration * 5f / (4f * CollectorShotShakeAnimation.DefaultOscillations),
                 duration,
                 CollectorShotShakeAnimation.DefaultAmplitude,
                 CollectorShotShakeAnimation.DefaultOscillations);
@@ -104,10 +104,14 @@ namespace PixelFlowClone.Tests.EditMode
         public void Awake_WithRootSpriteRenderer_CreatesDedicatedVisualPivot()
         {
             CollectorUnit collector = CreateCollector();
+            Transform capacityLabel = AttachCapacityLabel(collector);
             SpriteRenderer rootRenderer = collector.GetComponent<SpriteRenderer>();
-            Transform visual = collector.transform.Find("ShotShakeVisual");
+            Transform movementVisual = collector.transform.Find("MovementVisualPivot");
+            Transform visual = collector.transform.Find("MovementVisualPivot/ShotShakeVisual");
 
+            Assert.That(movementVisual, Is.Not.Null);
             Assert.That(visual, Is.Not.Null);
+            Assert.That(capacityLabel.parent, Is.EqualTo(movementVisual));
             Assert.That(visual.GetComponent<SpriteRenderer>(), Is.Not.Null);
             Assert.That(rootRenderer.enabled, Is.False);
             Assert.That(collector.GetComponent<Rigidbody2D>(), Is.Not.Null);
@@ -117,41 +121,64 @@ namespace PixelFlowClone.Tests.EditMode
         public void PlayShotShake_WhenRepeated_RestartsWithoutStackingOffset()
         {
             CollectorUnit collector = CreateCollector();
-            Transform visual = collector.transform.Find("ShotShakeVisual");
-            MethodInfo playShotShake = typeof(CollectorUnit).GetMethod(
-                "PlayShotShake",
-                BindingFlags.Instance | BindingFlags.NonPublic);
-            FieldInfo elapsed = typeof(CollectorUnit).GetField(
-                "_shotShakeElapsed",
+            Transform visual = collector.transform.Find("MovementVisualPivot/ShotShakeVisual");
+            FieldInfo sequenceField = typeof(CollectorUnit).GetField(
+                "_shotShakeSequence",
                 BindingFlags.Instance | BindingFlags.NonPublic);
 
             Assert.That(visual, Is.Not.Null);
-            Assert.That(playShotShake, Is.Not.Null);
-            Assert.That(elapsed, Is.Not.Null);
+            Assert.That(sequenceField, Is.Not.Null);
 
+            collector.PlayShotShake();
+            object firstSequence = sequenceField.GetValue(collector);
             visual.localPosition = new Vector3(0.02f, -0.03f, 0f);
-            elapsed.SetValue(collector, 0.08f);
-            playShotShake.Invoke(collector, null);
+            collector.PlayShotShake();
+            object restartedSequence = sequenceField.GetValue(collector);
 
-            Assert.That((float)elapsed.GetValue(collector), Is.EqualTo(0f).Within(0.001f));
+            Assert.That(firstSequence, Is.Not.Null);
+            Assert.That(restartedSequence, Is.Not.Null);
+            Assert.That(restartedSequence, Is.Not.SameAs(firstSequence));
             Assert.That(visual.localPosition, Is.EqualTo(Vector3.zero));
+        }
+
+        [Test]
+        public void PlayDispatchJumpFrom_StartsVisualAtPreviousWorldPosition()
+        {
+            CollectorUnit collector = CreateCollector();
+            Transform capacityLabel = AttachCapacityLabel(collector);
+            Transform movementVisual = collector.transform.Find("MovementVisualPivot");
+            Vector3 sourceWorldPosition = collector.transform.position + new Vector3(1.25f, -2f, 0f);
+            Vector3 labelOffset = capacityLabel.position - movementVisual.position;
+
+            collector.PlayDispatchJumpFrom(sourceWorldPosition);
+
+            Assert.That(movementVisual, Is.Not.Null);
+            Assert.That(movementVisual.position, Is.EqualTo(sourceWorldPosition));
+            Assert.That(
+                Vector3.Distance(
+                    capacityLabel.position,
+                    sourceWorldPosition + labelOffset),
+                Is.LessThan(0.001f));
         }
 
         [Test]
         public void OnDisable_WhenInvokedDuringShotShake_RestoresVisualPivot()
         {
             CollectorUnit collector = CreateCollector();
-            Transform visual = collector.transform.Find("ShotShakeVisual");
+            Transform movementVisual = collector.transform.Find("MovementVisualPivot");
+            Transform visual = collector.transform.Find("MovementVisualPivot/ShotShakeVisual");
             MethodInfo onDisable = typeof(CollectorUnit).GetMethod(
                 "OnDisable",
                 BindingFlags.Instance | BindingFlags.NonPublic);
 
             Assert.That(visual, Is.Not.Null);
             Assert.That(onDisable, Is.Not.Null);
+            movementVisual.localPosition = new Vector3(0.3f, 0.5f, 0f);
             visual.localPosition = new Vector3(0.02f, -0.03f, 0f);
 
             onDisable.Invoke(collector, null);
 
+            Assert.That(movementVisual.localPosition, Is.EqualTo(Vector3.zero));
             Assert.That(visual.localPosition, Is.EqualTo(Vector3.zero));
         }
 
@@ -165,6 +192,32 @@ namespace PixelFlowClone.Tests.EditMode
             Assert.That(awake, Is.Not.Null);
             awake.Invoke(collector, null);
             return collector;
+        }
+
+        private static Transform AttachCapacityLabel(CollectorUnit collector)
+        {
+            System.Type textMeshProType = System.Type.GetType(
+                "TMPro.TextMeshPro, Unity.TextMeshPro");
+            Assert.That(textMeshProType, Is.Not.Null);
+            var labelObject = new GameObject(
+                "CapacityLabel",
+                typeof(RectTransform));
+            Component label = labelObject.AddComponent(textMeshProType);
+            labelObject.transform.SetParent(collector.transform, false);
+            labelObject.GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(0f, 0.094f);
+
+            FieldInfo capacityField = typeof(CollectorUnit).GetField(
+                "_capacityLabel",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            MethodInfo awake = typeof(CollectorUnit).GetMethod(
+                "Awake",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.That(capacityField, Is.Not.Null);
+            Assert.That(awake, Is.Not.Null);
+            capacityField.SetValue(collector, label);
+            awake.Invoke(collector, null);
+            return labelObject.transform;
         }
     }
 }

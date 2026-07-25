@@ -14,10 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   MaxConveyorUnits: 5
   MaxQueueSlots: 5
-  CollectorMoveSpeed: 4
+  CollectorMoveSpeed: 5
   LapCompleteEpsilon: 0.05
   EndgameCollectorThreshold: 5
-  EndgameMoveSpeedMultiplier: 3
+  EndgameMoveSpeedMultiplier: 2
   EndgameSkipQueueOnLap: 1
   RaycastDistance: 30
   PixelBlockLayer:

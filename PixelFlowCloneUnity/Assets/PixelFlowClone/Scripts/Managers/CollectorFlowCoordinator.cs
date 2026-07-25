@@ -138,6 +138,7 @@ namespace PixelFlowClone.Managers
                 return false;
             }
 
+            Vector3 sourceVisualPosition = unit.GetVisualWorldPosition();
             CollectorUnit popped = _queue.PopWaitingUnit(unit);
             if (popped == null)
                 return false;
@@ -149,6 +150,7 @@ namespace PixelFlowClone.Managers
                 return false;
             }
 
+            popped.PlayDispatchJumpFrom(sourceVisualPosition);
             ResetConsumeState(popped);
             GameEvents.RaiseCollectorDispatchedFromWaiting(popped);
             return true;
@@ -172,6 +174,8 @@ namespace PixelFlowClone.Managers
                 return false;
             }
 
+            Vector3 sourceVisualPosition = unit.GetVisualWorldPosition();
+            Quaternion sourceVisualRotation = unit.GetVisualWorldRotation();
             int slotIndex = _queue.AssignFirstQueueSlot(unit);
             if (slotIndex < 0)
             {
@@ -179,6 +183,7 @@ namespace PixelFlowClone.Managers
                 return false;
             }
 
+            unit.PlayQueueJumpFrom(sourceVisualPosition, sourceVisualRotation);
             _conveyor.UnregisterUnit(unit);
             _consumeStates.Remove(unit);
             _queue.NotifyQueueStateChanged();
@@ -213,6 +218,7 @@ namespace PixelFlowClone.Managers
             }
 
             int slotIndex = _queue.IndexOfQueueUnit(unit);
+            Vector3 sourceVisualPosition = unit.GetVisualWorldPosition();
             CollectorUnit removed = _queue.RemoveQueueUnit(unit);
             if (removed == null)
                 return false;
@@ -225,6 +231,7 @@ namespace PixelFlowClone.Managers
                 return false;
             }
 
+            removed.PlayDispatchJumpFrom(sourceVisualPosition);
             ResetConsumeState(removed);
             _queue.NotifyQueueStateChanged();
             GameEvents.RaiseCollectorDispatchedFromQueue(removed);
@@ -268,9 +275,11 @@ namespace PixelFlowClone.Managers
             if (_conveyor == null)
                 return false;
 
+            Vector3 sourceVisualPosition = unit.GetVisualWorldPosition();
             bool ok = _conveyor.DispatchToConveyor(unit);
             if (ok)
             {
+                unit.PlayDispatchJumpFrom(sourceVisualPosition);
                 ResetConsumeState(unit);
                 return true;
             }
