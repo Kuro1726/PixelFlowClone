@@ -42,6 +42,10 @@ namespace PixelFlowClone.Tests.PlayMode
                 GridManager.Instance.ClearGrid();
             yield return null;
 
+            // Reset persistent pool bookkeeping inherited from earlier PlayMode tests.
+            pool.ResetPools();
+            yield return null;
+
             Assert.That(pool.CollectorCountActive, Is.EqualTo(0),
                 "Collectors still active — cannot stress-test pool.");
             Assert.That(pool.BlockCountActive, Is.EqualTo(0),
