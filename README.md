@@ -1,14 +1,6 @@
 # Pixel Flow Clone
 
 <p align="center">
-  <img
-    src="PixelFlowCloneUnity/Assets/PixelFlowClone/Art/Resources/Logos/Logo.png"
-    alt="Pixel Flow Clone logo"
-    width="420"
-  />
-</p>
-
-<p align="center">
   A 2D hyper-casual puzzle game about color matching, conveyor routing, and capacity management.
 </p>
 
