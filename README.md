@@ -103,9 +103,9 @@ The project separates authored data, pure gameplay rules, scene systems, and pre
 | `GameManager` | Loading, playing, pause, victory, and defeat states |
 | `GameEvents` | Gameplay notifications consumed by UI, audio, and VFX |
 
-Pure rules such as `CapacityLogic`, `QueueStateLogic`, and `DeadlockDetector` are separated from `MonoBehaviour` code so they can be tested without loading a scene.
+Pure rules such as `CapacityLogic` and `QueueStateLogic` are separated from `MonoBehaviour` code so they can be tested without loading a scene.
 
-> **Deadlock note:** `DeadlockDetector` is an isolated, unit-tested prototype. The active runtime defeat rule is queue-full failure during lap enqueue; reachability-based deadlock detection is not part of the current game loop.
+> **Defeat condition:** The game ends when a collector completes a lap with remaining capacity but cannot enter the full return queue.
 
 ## Object Pooling
 
