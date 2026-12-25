@@ -226,8 +226,7 @@ namespace PixelFlowClone.UI.Screens
             {
                 if (!LevelManager.HasInstance ||
                     LevelManager.Instance.CurrentLevel == null ||
-                    !QueueManager.HasInstance ||
-                    QueueManager.Instance.Waiting == null)
+                    ResolveWaiting() == null)
                 {
                     yield return null;
                     continue;
@@ -376,10 +375,19 @@ namespace PixelFlowClone.UI.Screens
             SetInteractionLocked(false);
         }
 
+        private static WaitingSlotController ResolveWaiting()
+        {
+            QueueManager queue =
+                GameplayContext.Instance != null ? GameplayContext.Instance.Queue : null;
+            return queue != null ? queue.Waiting : null;
+        }
+
         private CollectorUnit FindTopLeftWaitingCollector()
         {
             _waitingFronts.Clear();
-            QueueManager.Instance.Waiting.GetFronts(_waitingFronts);
+            WaitingSlotController waiting = ResolveWaiting();
+            if (waiting != null)
+                waiting.GetFronts(_waitingFronts);
 
             CollectorUnit leftmost = null;
             for (int i = 0; i < _waitingFronts.Count; i++)

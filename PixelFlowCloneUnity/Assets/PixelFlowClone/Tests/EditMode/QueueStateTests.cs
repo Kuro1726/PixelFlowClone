@@ -1,6 +1,9 @@
 using NUnit.Framework;
+using PixelFlowClone.Data;
 using PixelFlowClone.Entities;
+using PixelFlowClone.Managers;
 using PixelFlowClone.Utils;
+using UnityEngine;
 
 namespace PixelFlowClone.Tests.EditMode
 {
@@ -76,6 +79,45 @@ namespace PixelFlowClone.Tests.EditMode
                 conveyorMax: 5);
 
             Assert.That(canDispatch, Is.False);
+        }
+
+        [TestCase(2, 1, true)]
+        [TestCase(2, 2, false)]
+        public void EndgameRush_CountsWaitingAndQueuedCollectors(
+            int waiting,
+            int queued,
+            bool expected)
+        {
+            var conveyorObject = new GameObject("Conveyor");
+            var config = ScriptableObject.CreateInstance<GameConfigSO>();
+            try
+            {
+                config.EndgameCollectorThreshold = 3;
+                ConveyorPathManager conveyor = conveyorObject.AddComponent<ConveyorPathManager>();
+                conveyor.Configure(conveyorObject.transform, null, config);
+                conveyor.Configure(new FakeQueue(waiting, queued), null);
+
+                Assert.That(conveyor.CountAliveCollectors(), Is.EqualTo(waiting + queued));
+                Assert.That(conveyor.IsEndgameRushActive(), Is.EqualTo(expected));
+            }
+            finally
+            {
+                Object.DestroyImmediate(conveyorObject);
+                Object.DestroyImmediate(config);
+            }
+        }
+
+        private sealed class FakeQueue : ICollectorQueueFlow
+        {
+            public FakeQueue(int waiting, int occupied)
+            {
+                WaitingCount = waiting;
+                OccupiedSlots = occupied;
+            }
+
+            public int OccupiedSlots { get; }
+            public int MaxSlots => 5;
+            public int WaitingCount { get; }
         }
     }
 }

@@ -53,6 +53,7 @@ Không tìm thấy `GameDebug` implementation/use trong runtime, nhưng có nhi�
 - [x] Viec 1 - Tach collector flow va pha vong phu thuoc Queue/Conveyor. Da them `CollectorFlowCoordinator`, chuyen orchestration khoi `CollectorUnit`, va bo direct singleton calls trong `CollectorUnit`.
 - [x] Viec 2 - Don cac allocation/event spike theo consume/shot/audio.
 - [x] Viec 3 - Tach UI builder khoi runtime presenter va chon mot owner cho HUD binding.
+- [x] Viec 4 - Bo Singleton o `GridManager`, `ConveyorPathManager`, `QueueManager`, `CollectorFlowCoordinator`. `GameplayContext` noi chung qua `Configure(...)`; `QueueManager` khong con goi nguoc len `CollectorFlowCoordinator`.
 
 **Top 3 việc nên refactor ngay**
 

@@ -34,12 +34,12 @@ namespace PixelFlowClone.Tests.PlayMode
             PoolManager pool = PoolManager.Instance;
             Assert.That(pool, Is.Not.Null);
 
-            if (ConveyorPathManager.HasInstance)
-                ConveyorPathManager.Instance.ClearActiveUnits();
-            if (QueueManager.HasInstance)
-                QueueManager.Instance.ClearAll();
-            if (GridManager.HasInstance)
-                GridManager.Instance.ClearGrid();
+            if (GameplayContext.Instance != null && GameplayContext.Instance.Conveyor != null)
+                GameplayContext.Instance.Conveyor.ClearActiveUnits();
+            if (GameplayContext.Instance != null && GameplayContext.Instance.Queue != null)
+                GameplayContext.Instance.Queue.ClearAll();
+            if (GameplayContext.Instance != null && GameplayContext.Instance.Grid != null)
+                GameplayContext.Instance.Grid.ClearGrid();
             yield return null;
 
             // Reset persistent pool bookkeeping inherited from earlier PlayMode tests.

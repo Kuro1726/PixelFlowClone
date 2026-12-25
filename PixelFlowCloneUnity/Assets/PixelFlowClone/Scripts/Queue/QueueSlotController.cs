@@ -52,18 +52,20 @@ namespace PixelFlowClone.Queue
         /// Applies per-level spacing and moves the queue row to
         /// <see cref="LevelLayout.GetPlayfieldQueueWorldPosition"/> when a GridManager playfield exists.
         /// </summary>
-        public void AnchorToLevel(LevelDataSO level, float pathMargin = -1f)
+        public void AnchorToLevel(
+            LevelDataSO level,
+            GameConfigSO config,
+            CollectorPlayfieldSnapshot playfield,
+            float pathMargin = -1f)
         {
             if (level == null)
                 return;
 
             EnsureInitialized();
-            GameConfigSO config = ResolveConfig();
             ApplySpacingFromLevel(level, config);
             EnsureAnchors();
 
-            if (CollectorFlowCoordinator.HasInstance &&
-                CollectorFlowCoordinator.Instance.TryGetPlayfield(out CollectorPlayfieldSnapshot playfield))
+            if (playfield.IsValid)
             {
                 float margin = pathMargin > 0.01f
                     ? pathMargin
@@ -86,22 +88,12 @@ namespace PixelFlowClone.Queue
         }
 
         /// <summary>Applies queue spacing from GameConfig (Level SO >0 overrides).</summary>
-        public void ApplySpacingFromLevel(LevelDataSO level, GameConfigSO config = null)
+        public void ApplySpacingFromLevel(LevelDataSO level, GameConfigSO config)
         {
             if (_defaultSlotSpacing < 0f)
                 _defaultSlotSpacing = _slotSpacing;
 
-            if (config == null)
-                config = ResolveConfig();
-
             _slotSpacing = LevelLayout.ResolveQueueUnitSpacing(level, config, _defaultSlotSpacing);
-        }
-
-        private static GameConfigSO ResolveConfig()
-        {
-            if (CollectorFlowCoordinator.HasInstance)
-                return CollectorFlowCoordinator.Instance.Config;
-            return null;
         }
 
         public bool IsValidSlot(int slotIndex) => slotIndex >= 0 && slotIndex < _slotCount;

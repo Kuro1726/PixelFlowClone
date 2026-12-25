@@ -1,6 +1,5 @@
 using PixelFlowClone.Data;
 using PixelFlowClone.Entities;
-using PixelFlowClone.Managers;
 using UnityEngine;
 
 namespace PixelFlowClone.Conveyor
@@ -14,22 +13,13 @@ namespace PixelFlowClone.Conveyor
     {
         private static readonly RaycastHit2D[] Hits = new RaycastHit2D[4];
 
-        public static bool TryDetectConsumable(
-            Vector2 origin,
-            Vector2 moveDirection,
-            ColorId collectorColor,
-            GameConfigSO config,
-            out PixelBlock hitBlock)
-        {
-            return TryDetectConsumable(origin, moveDirection, collectorColor, config, Vector2.zero, out hitBlock);
-        }
-
         /// <param name="gridCenter">World center of the pixel grid. Used when RaycastSide is Inward/Outward.</param>
         public static bool TryDetectConsumable(
             Vector2 origin,
             Vector2 moveDirection,
             ColorId collectorColor,
             GameConfigSO config,
+            float distance,
             Vector2 gridCenter,
             out PixelBlock hitBlock)
         {
@@ -51,9 +41,6 @@ namespace PixelFlowClone.Conveyor
                 ? config.PixelBlockLayer.value
                 : PhysicsLayers.GetLayerMask(PhysicsLayers.PixelBlock);
 
-            float distance = config.RaycastDistance;
-            if (ConveyorPathManager.HasInstance)
-                distance = ConveyorPathManager.Instance.EffectiveRaycastDistance;
             // Return all hits along the ray (sorted by distance). Buffer sized for dense grids.
             int hitCount = Physics2D.RaycastNonAlloc(origin, perpendicular, Hits, distance, mask);
 
@@ -117,6 +104,7 @@ namespace PixelFlowClone.Conveyor
             Vector2 origin,
             Vector2 moveDirection,
             GameConfigSO config,
+            float distance,
             Vector2 gridCenter)
         {
 #if UNITY_EDITOR
@@ -130,9 +118,7 @@ namespace PixelFlowClone.Conveyor
             DrawDebugRay(
                 origin,
                 perpendicular.normalized,
-                ConveyorPathManager.HasInstance
-                    ? ConveyorPathManager.Instance.EffectiveRaycastDistance
-                    : config.RaycastDistance,
+                distance,
                 matchedConsumable: false,
                 anyPhysicsHit: false);
 #endif

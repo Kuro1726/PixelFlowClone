@@ -420,20 +420,21 @@ namespace PixelFlowClone.Managers
             if (camera == null || level == null)
                 return;
 
+            GameplayContext context = GameplayContext.Instance;
             GameConfigSO config = null;
-            if (GameplayContext.Instance != null && GameplayContext.Instance.Conveyor != null)
-                config = GameplayContext.Instance.Conveyor.Config;
+            if (context != null && context.Conveyor != null)
+                config = context.Conveyor.Config;
 
-            if (GridManager.HasInstance)
+            if (context != null && context.Grid != null)
             {
                 float waitingY = LevelLayout.GetWaitingStackWorldPosition(level).y;
-                if (QueueManager.HasInstance && QueueManager.Instance.Waiting != null)
-                    waitingY = QueueManager.Instance.Waiting.StackAnchorWorld.y;
+                if (context.Queue != null && context.Queue.Waiting != null)
+                    waitingY = context.Queue.Waiting.StackAnchorWorld.y;
 
                 LevelLayout.FitCameraToPlayfield(
                     camera,
-                    GridManager.Instance.GridCenterWorld,
-                    GridManager.Instance.PlayfieldSize,
+                    context.Grid.GridCenterWorld,
+                    context.Grid.PlayfieldSize,
                     waitingY,
                     config);
                 return;

@@ -86,6 +86,7 @@ The project separates authored data, pure gameplay rules, scene systems, and pre
 | --- | --- |
 | `LevelDataSO` | Grid contents, waiting collectors, layout overrides, and path reference |
 | `GameConfigSO` | Capacity limits, movement, raycast, pooling, layout, and feedback tuning |
+| `GameplayContext` | Wires the gameplay-scene managers together through `Configure(...)`; only managers that persist across scenes are singletons |
 | `LevelManager` | Level selection, loading, progression, and scene application |
 | `CollectorFlowCoordinator` | Waiting, queue, conveyor, consumption, and exit orchestration |
 | `ConveyorPathManager` | Waypoint cache, movement, lap completion, and conveyor capacity |

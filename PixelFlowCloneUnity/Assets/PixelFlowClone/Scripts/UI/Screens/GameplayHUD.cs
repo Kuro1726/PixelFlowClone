@@ -283,9 +283,10 @@ namespace PixelFlowClone.UI.Screens
         /// </summary>
         public void RefreshConveyorIndicator()
         {
-            if (ConveyorPathManager.HasInstance)
+            ConveyorPathManager conveyor =
+                GameplayContext.Instance != null ? GameplayContext.Instance.Conveyor : null;
+            if (conveyor != null)
             {
-                ConveyorPathManager conveyor = ConveyorPathManager.Instance;
                 SetConveyorCount(conveyor.ActiveCount, conveyor.MaxCapacity);
                 return;
             }

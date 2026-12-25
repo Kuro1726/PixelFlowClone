@@ -93,17 +93,19 @@ namespace PixelFlowClone.Queue
         /// Applies per-level spacing and moves the waiting front to
         /// <see cref="LevelLayout.GetPlayfieldWaitingWorldPosition"/> when a GridManager playfield exists.
         /// </summary>
-        public void AnchorToLevel(LevelDataSO level, float pathMargin = -1f)
+        public void AnchorToLevel(
+            LevelDataSO level,
+            GameConfigSO config,
+            CollectorPlayfieldSnapshot playfield,
+            float pathMargin = -1f)
         {
             if (level == null)
                 return;
 
             EnsureStackRoot();
-            GameConfigSO config = ResolveConfig();
             ApplySpacingFromLevel(level, config);
 
-            if (!CollectorFlowCoordinator.HasInstance ||
-                !CollectorFlowCoordinator.Instance.TryGetPlayfield(out CollectorPlayfieldSnapshot playfield))
+            if (!playfield.IsValid)
                 return;
 
             float margin = pathMargin > 0.01f
@@ -126,7 +128,7 @@ namespace PixelFlowClone.Queue
         /// <summary>
         /// Applies waiting unit/column spacing from GameConfig (Level SO >0 overrides).
         /// </summary>
-        public void ApplySpacingFromLevel(LevelDataSO level, GameConfigSO config = null)
+        public void ApplySpacingFromLevel(LevelDataSO level, GameConfigSO config)
         {
             if (_defaultSlotSpacing < 0f)
             {
@@ -134,21 +136,14 @@ namespace PixelFlowClone.Queue
                 _defaultColumnSpacing = _columnSpacing;
             }
 
-            if (config == null)
-                config = ResolveConfig();
-
             _slotSpacing = LevelLayout.ResolveWaitingUnitSpacing(level, config, _defaultSlotSpacing);
             _columnSpacing = LevelLayout.ResolveWaitingColumnSpacing(level, config, _defaultColumnSpacing);
         }
 
-        private static GameConfigSO ResolveConfig()
-        {
-            if (CollectorFlowCoordinator.HasInstance)
-                return CollectorFlowCoordinator.Instance.Config;
-            return null;
-        }
-
-        public void SpawnFromLevel(LevelDataSO level)
+        public void SpawnFromLevel(
+            LevelDataSO level,
+            GameConfigSO config,
+            CollectorPlayfieldSnapshot playfield)
         {
             Clear();
 
@@ -167,7 +162,7 @@ namespace PixelFlowClone.Queue
                 return;
             }
 
-            AnchorToLevel(level);
+            AnchorToLevel(level, config, playfield);
             EnsureStackRoot();
             _columnCount = level.WaitingColumns.Length;
             EnsureColumnCount();

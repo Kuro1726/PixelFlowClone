@@ -49,19 +49,19 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
 
         EnsureManagers();
 
-        if (!QueueManager.HasInstance)
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Queue == null)
         {
             Fail("QueueManager missing.");
             yield break;
         }
 
         PoolManager.Instance.Prewarm(_level, _config);
-        if (GridManager.HasInstance)
-            GridManager.Instance.ClearGrid();
+        if (GameplayContext.Instance != null && GameplayContext.Instance.Grid != null)
+            GameplayContext.Instance.Grid.ClearGrid();
 
-        ConveyorPathManager conveyor = ConveyorPathManager.Instance;
+        ConveyorPathManager conveyor = GameplayContext.Instance.Conveyor;
         conveyor.ClearActiveUnits();
-        QueueManager.Instance.SpawnWaitingFromLevel(_level);
+        GameplayContext.Instance.Queue.SpawnWaitingFromLevel(_level);
 
         int max = conveyor.MaxCapacity;
         if (max <= 0)
@@ -89,8 +89,8 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
             yield break;
         }
 
-        int waitingBefore = QueueManager.Instance.Waiting.Count;
-        int queueBefore = QueueManager.Instance.OccupiedSlots;
+        int waitingBefore = GameplayContext.Instance.Queue.Waiting.Count;
+        int queueBefore = GameplayContext.Instance.Queue.OccupiedSlots;
         CollectorState stateBefore = subject.State;
 
         _rejectedUnit = null;
@@ -100,7 +100,7 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
             $"{LogTag} Step 2: TryDispatchFromWaiting while full " +
             $"({subject.Color}, cap={subject.Capacity})");
 
-        bool ok = QueueManager.Instance.TryDispatchFromWaiting(subject);
+        bool ok = GameplayContext.Instance.CollectorFlow.TryDispatchFromWaiting(subject);
 
         GameEvents.OnConveyorDispatchRejected -= HandleRejected;
 
@@ -116,25 +116,25 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
             yield break;
         }
 
-        if (!QueueManager.Instance.Waiting.Contains(subject))
+        if (!GameplayContext.Instance.Queue.Waiting.Contains(subject))
         {
             Fail("Subject left the waiting stack after reject.");
             yield break;
         }
 
-        if (QueueManager.Instance.Waiting.Count != waitingBefore)
+        if (GameplayContext.Instance.Queue.Waiting.Count != waitingBefore)
         {
             Fail(
                 $"Waiting count changed on reject: before={waitingBefore} " +
-                $"after={QueueManager.Instance.Waiting.Count}.");
+                $"after={GameplayContext.Instance.Queue.Waiting.Count}.");
             yield break;
         }
 
-        if (QueueManager.Instance.OccupiedSlots != queueBefore)
+        if (GameplayContext.Instance.Queue.OccupiedSlots != queueBefore)
         {
             Fail(
                 $"Queue occupied changed on reject: before={queueBefore} " +
-                $"after={QueueManager.Instance.OccupiedSlots} — must not enter queue.");
+                $"after={GameplayContext.Instance.Queue.OccupiedSlots} — must not enter queue.");
             yield break;
         }
 
@@ -177,7 +177,7 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
     private CollectorUnit PickWaitingFront()
     {
         _frontBuffer.Clear();
-        QueueManager.Instance.Waiting?.GetFronts(_frontBuffer);
+        GameplayContext.Instance.Queue.Waiting?.GetFronts(_frontBuffer);
         return _frontBuffer.Count > 0 ? _frontBuffer[0] : null;
     }
 
@@ -203,9 +203,15 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
             return false;
         }
 
-        if (!ConveyorPathManager.HasInstance)
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Conveyor == null)
         {
             Fail("ConveyorPathManager missing.");
+            return false;
+        }
+
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Grid == null)
+        {
+            Fail("GridManager missing.");
             return false;
         }
 
@@ -214,9 +220,6 @@ public class ConveyorFullRejectScenarioTest : MonoBehaviour
 
     private static void EnsureManagers()
     {
-        if (!GridManager.HasInstance)
-            new GameObject("GridManager").AddComponent<GridManager>();
-
         if (!InputManager.HasInstance)
             new GameObject("InputManager").AddComponent<InputManager>();
 

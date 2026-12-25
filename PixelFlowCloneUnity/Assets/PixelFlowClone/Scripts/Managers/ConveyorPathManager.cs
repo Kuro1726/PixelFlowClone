@@ -13,7 +13,7 @@ namespace PixelFlowClone.Managers
     /// Scene-scoped manager for the closed conveyor loop: waypoint graph, capacity,
     /// and unit registration. Fires lap-complete when a unit returns to the entry waypoint.
     /// </summary>
-    public class ConveyorPathManager : Singleton<ConveyorPathManager>, ICollectorConveyorFlow
+    public class ConveyorPathManager : MonoBehaviour, ICollectorConveyorFlow
     {
         [Header("Scene References")]
         [SerializeField] private Transform _pathRoot;
@@ -37,6 +37,8 @@ namespace PixelFlowClone.Managers
         private int _lapCompleteListIndex;
         private float _effectiveRaycastDistance;
         private Transform _beltVisual;
+        private ICollectorQueueFlow _queue;
+        private GridManager _grid;
 
         public int ActiveCount => _activeUnits.Count;
 
@@ -97,17 +99,25 @@ namespace PixelFlowClone.Managers
             return CountAliveCollectors() <= threshold;
         }
 
-        public static int CountAliveCollectors()
+        public int CountAliveCollectors()
         {
-            if (CollectorFlowCoordinator.HasInstance)
-                return CollectorFlowCoordinator.Instance.CountAliveCollectors();
+            int total = ActiveCount;
+            if (_queue != null)
+                total += _queue.WaitingCount + _queue.OccupiedSlots;
 
-            return HasInstance ? Instance.ActiveCount : 0;
+            return total;
         }
 
-        protected override void OnSingletonAwake()
+        private void Awake()
         {
             CacheWaypoints();
+        }
+
+        /// <summary>Supplies the scene systems the conveyor reads. Called by GameplayContext.</summary>
+        public void Configure(ICollectorQueueFlow queue, GridManager grid)
+        {
+            _queue = queue;
+            _grid = grid;
         }
 
         /// <summary>
@@ -134,12 +144,11 @@ namespace PixelFlowClone.Managers
             if (level != null)
                 _pathData = level.PathReference;
 
-            if (CollectorFlowCoordinator.HasInstance &&
-                CollectorFlowCoordinator.Instance.TryGetPlayfield(out CollectorPlayfieldSnapshot playfield))
+            if (_grid != null)
             {
                 RebuildPathAroundPlayfield(
-                    playfield.Center,
-                    playfield.Size,
+                    _grid.GridCenterWorld,
+                    _grid.PlayfieldSize,
                     PathMargin);
             }
             else
@@ -149,10 +158,9 @@ namespace PixelFlowClone.Managers
 
             float configured = _config != null ? _config.RaycastDistance : 20f;
             float playfieldReach = 8f;
-            if (CollectorFlowCoordinator.HasInstance &&
-                CollectorFlowCoordinator.Instance.TryGetPlayfield(out playfield))
+            if (_grid != null)
             {
-                Vector2 size = playfield.Size;
+                Vector2 size = _grid.PlayfieldSize;
                 playfieldReach = Mathf.Max(size.x, size.y) * 0.5f + PathMargin + 1f;
             }
 

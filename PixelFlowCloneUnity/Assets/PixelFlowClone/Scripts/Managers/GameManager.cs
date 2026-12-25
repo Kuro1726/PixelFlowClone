@@ -79,10 +79,11 @@ namespace PixelFlowClone.Managers
         /// </summary>
         public bool CheckWinCondition()
         {
-            if (CurrentState != GameState.Playing || !GridManager.HasInstance)
+            GridManager grid = GameplayContext.Instance != null ? GameplayContext.Instance.Grid : null;
+            if (CurrentState != GameState.Playing || grid == null)
                 return false;
 
-            if (GridManager.Instance.RemainingBlocks > 0)
+            if (grid.RemainingBlocks > 0)
                 return false;
 
             Debug.Log("[GameManager] Win condition met — no blocks remaining.");

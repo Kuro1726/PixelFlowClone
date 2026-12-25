@@ -8,13 +8,16 @@ using UnityEngine;
 namespace PixelFlowClone.Managers
 {
     /// <summary>
-    /// Coordinates waiting stack and horizontal queue slots. Tap dispatch from waiting goes
-    /// straight to the conveyor (never into queue slots). Enqueue / queue dispatch come in P2-08+.
+    /// Owns the waiting stack and the horizontal queue slots. Moving collectors between
+    /// queue and conveyor is decided by <see cref="CollectorFlowCoordinator"/>.
     /// </summary>
-    public class QueueManager : Singleton<QueueManager>, ICollectorQueueFlow
+    public class QueueManager : MonoBehaviour, ICollectorQueueFlow
     {
         [SerializeField] private WaitingSlotController _waiting;
         [SerializeField] private QueueSlotController _queueSlots;
+
+        private GridManager _grid;
+        private GameConfigSO _config;
 
         public int OccupiedSlots => _queueSlots != null ? _queueSlots.OccupiedCount : 0;
         public int MaxSlots => _queueSlots != null ? _queueSlots.MaxSlots : 5;
@@ -26,8 +29,15 @@ namespace PixelFlowClone.Managers
         public WaitingSlotController Waiting => _waiting;
         public QueueSlotController QueueSlots => _queueSlots;
 
-        /// <summary>Primary front (column 0). Use <see cref="TryDispatchFromWaiting(CollectorUnit)"/> when tapping a specific column front.</summary>
+        /// <summary>Primary front (column 0). Use <see cref="CollectorFlowCoordinator.TryDispatchFromWaiting"/> to dispatch it.</summary>
         public CollectorUnit GetWaitingQueueFront() => _waiting != null ? _waiting.Front : null;
+
+        /// <summary>Supplies the grid and tunables used for layout. Called by GameplayContext.</summary>
+        public void Configure(GridManager grid, GameConfigSO config)
+        {
+            _grid = grid;
+            _config = config;
+        }
 
         public void SpawnWaitingFromLevel(LevelDataSO level)
         {
@@ -38,7 +48,7 @@ namespace PixelFlowClone.Managers
             }
 
             LayoutForLevel(level);
-            _waiting.SpawnFromLevel(level);
+            _waiting.SpawnFromLevel(level, _config, GetPlayfield());
             NotifyQueueCountChanged();
         }
 
@@ -64,50 +74,16 @@ namespace PixelFlowClone.Managers
             if (level == null)
                 return;
 
-            _queueSlots?.AnchorToLevel(level);
-            _waiting?.AnchorToLevel(level);
+            CollectorPlayfieldSnapshot playfield = GetPlayfield();
+            _queueSlots?.AnchorToLevel(level, _config, playfield);
+            _waiting?.AnchorToLevel(level, _config, playfield);
         }
 
-        /// <summary>Dispatches the primary front waiting unit to the conveyor.</summary>
-        public bool TryDispatchFromWaiting() => TryDispatchFromWaiting(GetWaitingQueueFront());
-
-        /// <summary>
-        /// Dispatches a column-front waiting unit to the conveyor only.
-        /// Returns false when not that column's front, conveyor full, or dispatch fails.
-        /// </summary>
-        public bool TryDispatchFromWaiting(CollectorUnit unit)
+        private CollectorPlayfieldSnapshot GetPlayfield()
         {
-            return CollectorFlowCoordinator.HasInstance &&
-                   CollectorFlowCoordinator.Instance.TryDispatchFromWaiting(unit);
-        }
-
-        /// <summary>
-        /// Moves an on-conveyor collector with remaining capacity into the first empty queue slot.
-        /// Returns false when the queue is unavailable/full or the collector is not eligible.
-        /// </summary>
-        public bool TryEnqueueFromLap(CollectorUnit unit)
-        {
-            return CollectorFlowCoordinator.HasInstance &&
-                   CollectorFlowCoordinator.Instance.TryEnqueueFromLap(unit);
-        }
-
-        /// <summary>
-        /// Manual re-dispatch from a queue slot onto the conveyor.
-        /// Removes the unit from the slot first so a later lap can enqueue again.
-        /// </summary>
-        public bool TryDispatchFromQueue(int slotIndex)
-        {
-            return CollectorFlowCoordinator.HasInstance &&
-                   CollectorFlowCoordinator.Instance.TryDispatchFromQueue(slotIndex);
-        }
-
-        /// <summary>
-        /// Manual re-dispatch of a specific queue-slot collector onto the conveyor.
-        /// </summary>
-        public bool TryDispatchFromQueue(CollectorUnit unit)
-        {
-            return CollectorFlowCoordinator.HasInstance &&
-                   CollectorFlowCoordinator.Instance.TryDispatchFromQueue(unit);
+            return _grid != null
+                ? new CollectorPlayfieldSnapshot(_grid.GridCenterWorld, _grid.PlayfieldSize)
+                : default;
         }
 
         internal bool CanDispatchFromWaiting(CollectorUnit unit)

@@ -1,3 +1,4 @@
+using PixelFlowClone.Data;
 using PixelFlowClone.Managers;
 using PixelFlowClone.UI;
 using PixelFlowClone.UI.Popups;
@@ -57,6 +58,7 @@ namespace PixelFlowClone.Core
             Instance = this;
             ResolveMissingReferences();
             EnsureCollectorFlowCoordinator();
+            WireManagers();
             PersistentManagers.EnsureGameManager();
             PersistentManagers.EnsureLevelManager();
             EnsureHud();
@@ -129,7 +131,24 @@ namespace PixelFlowClone.Core
             if (hud != null)
                 _hud = hud;
 
-            _collectorFlow?.Configure(_queue, _conveyor, _grid);
+            WireManagers();
+        }
+
+        /// <summary>
+        /// Hands each scene manager the systems it depends on, so none of them needs a global lookup.
+        /// </summary>
+        private void WireManagers()
+        {
+            GameConfigSO config = _conveyor != null ? _conveyor.Config : null;
+
+            if (_grid != null)
+                _grid.Configure(config);
+            if (_queue != null)
+                _queue.Configure(_grid, config);
+            if (_conveyor != null)
+                _conveyor.Configure(_queue, _grid);
+            if (_collectorFlow != null)
+                _collectorFlow.Configure(_queue, _conveyor, _grid);
         }
 
         private void ResolveMissingReferences()
@@ -155,8 +174,6 @@ namespace PixelFlowClone.Core
 
             if (_collectorFlow == null)
                 _collectorFlow = gameObject.AddComponent<CollectorFlowCoordinator>();
-
-            _collectorFlow.Configure(_queue, _conveyor, _grid);
         }
 
         private void EnsureHud()

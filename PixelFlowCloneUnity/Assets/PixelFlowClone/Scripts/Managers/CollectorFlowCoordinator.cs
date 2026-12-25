@@ -39,7 +39,7 @@ namespace PixelFlowClone.Managers
         public Vector2 Size { get; }
     }
 
-    public class CollectorFlowCoordinator : Singleton<CollectorFlowCoordinator>
+    public class CollectorFlowCoordinator : MonoBehaviour
     {
         [SerializeField] private QueueManager _queue;
         [SerializeField] private ConveyorPathManager _conveyor;
@@ -95,15 +95,7 @@ namespace PixelFlowClone.Managers
 
         public int CountAliveCollectors()
         {
-            int total = _conveyor != null ? _conveyor.ActiveCount : 0;
-
-            if (_queue != null)
-            {
-                total += _queue.WaitingCount;
-                total += _queue.OccupiedSlots;
-            }
-
-            return total;
+            return _conveyor != null ? _conveyor.CountAliveCollectors() : 0;
         }
 
         public bool TryGetPlayfield(out CollectorPlayfieldSnapshot playfield)
@@ -308,6 +300,7 @@ namespace PixelFlowClone.Managers
                 origin,
                 unit.CurrentMoveDirection,
                 config,
+                EffectiveRaycastDistance,
                 gridCenter);
         }
 
@@ -437,6 +430,7 @@ namespace PixelFlowClone.Managers
                 unit.CurrentMoveDirection,
                 unit.Color,
                 config,
+                EffectiveRaycastDistance,
                 gridCenter,
                 out PixelBlock hitBlock);
 

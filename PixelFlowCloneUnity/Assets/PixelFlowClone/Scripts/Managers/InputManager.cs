@@ -142,10 +142,9 @@ namespace PixelFlowClone.Managers
             if (_config != null)
                 return _config;
 
-            if (ConveyorPathManager.HasInstance && ConveyorPathManager.Instance.Config != null)
-                return ConveyorPathManager.Instance.Config;
-
-            return null;
+            ConveyorPathManager conveyor =
+                GameplayContext.Instance != null ? GameplayContext.Instance.Conveyor : null;
+            return conveyor != null ? conveyor.Config : null;
         }
 
         private Camera ResolveWorldCamera()

@@ -49,40 +49,39 @@ public class ConveyorMovementSmokeTest : MonoBehaviour
 
     private void RunSmokeTest()
     {
-        EnsureGridManager();
         EnsureInputManager();
         PersistentManagers.EnsureGameManager();
         PersistentManagers.EnsureLevelManager(_level);
 
-        if (!QueueManager.HasInstance)
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Queue == null)
         {
             Debug.LogError("[SmokeTest] QueueManager missing — assign Waiting on QueueManager and add component.");
             return;
         }
 
         // Bind authored conveyor path; grid fits into fixed playfield (no path rebuild).
-        ConveyorPathManager.Instance.ConfigureFromLevel(
+        GameplayContext.Instance.Conveyor.ConfigureFromLevel(
             _level,
-            ConveyorPathManager.Instance.PathRoot,
+            GameplayContext.Instance.Conveyor.PathRoot,
             _config);
         PoolManager.Instance.Prewarm(_level, _config);
-        QueueManager.Instance.LoadLevel(_level);
-        GridManager.Instance.SpawnGrid(_level);
-        if (Camera.main != null && GridManager.HasInstance)
+        GameplayContext.Instance.Queue.LoadLevel(_level);
+        GameplayContext.Instance.Grid.SpawnGrid(_level);
+        if (Camera.main != null && GameplayContext.Instance != null && GameplayContext.Instance.Grid != null)
         {
-            float waitingY = QueueManager.Instance.Waiting != null
-                ? QueueManager.Instance.Waiting.StackAnchorWorld.y
+            float waitingY = GameplayContext.Instance.Queue.Waiting != null
+                ? GameplayContext.Instance.Queue.Waiting.StackAnchorWorld.y
                 : LevelLayout.GetWaitingStackWorldPosition(_level).y;
             LevelLayout.FitCameraToPlayfield(
                 Camera.main,
-                GridManager.Instance.GridCenterWorld,
-                GridManager.Instance.PlayfieldSize,
+                GameplayContext.Instance.Grid.GridCenterWorld,
+                GameplayContext.Instance.Grid.PlayfieldSize,
                 waitingY,
                 _config);
         }
         Debug.Log(
-            $"[SmokeTest] Spawned grid RemainingBlocks={GridManager.Instance.RemainingBlocks}, " +
-            $"waiting={QueueManager.Instance.Waiting?.Count ?? 0}. " +
+            $"[SmokeTest] Spawned grid RemainingBlocks={GameplayContext.Instance.Grid.RemainingBlocks}, " +
+            $"waiting={GameplayContext.Instance.Queue.Waiting?.Count ?? 0}. " +
             "Tap front waiting / queue units via InputManager.");
     }
 
@@ -108,23 +107,19 @@ public class ConveyorMovementSmokeTest : MonoBehaviour
             return false;
         }
 
-        if (!ConveyorPathManager.HasInstance)
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Conveyor == null)
         {
             Debug.LogError("[SmokeTest] ConveyorPathManager missing.");
             return false;
         }
 
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Grid == null)
+        {
+            Debug.LogError("[SmokeTest] GridManager missing.");
+            return false;
+        }
+
         return true;
-    }
-
-    private static void EnsureGridManager()
-    {
-        if (GridManager.HasInstance)
-            return;
-
-        var go = new GameObject("GridManager");
-        go.AddComponent<GridManager>();
-        Debug.Log("[SmokeTest] Created GridManager at runtime.");
     }
 
     private static void EnsureInputManager()
@@ -139,7 +134,7 @@ public class ConveyorMovementSmokeTest : MonoBehaviour
 
     private void HandleBlockConsumed(Vector3 worldPosition, ColorId color)
     {
-        int remaining = GridManager.HasInstance ? GridManager.Instance.RemainingBlocks : -1;
+        int remaining = GameplayContext.Instance != null && GameplayContext.Instance.Grid != null ? GameplayContext.Instance.Grid.RemainingBlocks : -1;
         Debug.Log($"[SmokeTest] Block consumed at {worldPosition} ({color}). RemainingBlocks={remaining}");
     }
 

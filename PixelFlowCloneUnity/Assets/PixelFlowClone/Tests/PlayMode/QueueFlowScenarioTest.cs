@@ -50,18 +50,18 @@ public class QueueFlowScenarioTest : MonoBehaviour
 
         EnsureManagers();
 
-        if (!QueueManager.HasInstance)
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Queue == null)
         {
             Fail("QueueManager missing.");
             yield break;
         }
 
         PoolManager.Instance.Prewarm(_level, _config);
-        if (GridManager.HasInstance)
-            GridManager.Instance.ClearGrid();
+        if (GameplayContext.Instance != null && GameplayContext.Instance.Grid != null)
+            GameplayContext.Instance.Grid.ClearGrid();
         // No grid — collector must finish the lap with Capacity > 0 to enter the queue.
-        QueueManager.Instance.SpawnWaitingFromLevel(_level);
-        ConveyorPathManager.Instance.ClearActiveUnits();
+        GameplayContext.Instance.Queue.SpawnWaitingFromLevel(_level);
+        GameplayContext.Instance.Conveyor.ClearActiveUnits();
 
         CollectorUnit subject = PickWaitingFrontWithCapacity();
         if (subject == null)
@@ -74,18 +74,18 @@ public class QueueFlowScenarioTest : MonoBehaviour
         ColorId color = subject.Color;
         Debug.Log($"{LogTag} Step 1: Waiting → Conveyor ({color}, cap={capacity})");
 
-        if (!QueueManager.Instance.TryDispatchFromWaiting(subject))
+        if (!GameplayContext.Instance.CollectorFlow.TryDispatchFromWaiting(subject))
         {
             Fail("TryDispatchFromWaiting returned false.");
             yield break;
         }
 
         if (subject.State != CollectorState.OnConveyor ||
-            ConveyorPathManager.Instance.ActiveCount != 1)
+            GameplayContext.Instance.Conveyor.ActiveCount != 1)
         {
             Fail(
                 $"After waiting dispatch expected OnConveyor + ActiveCount=1, " +
-                $"got state={subject.State} active={ConveyorPathManager.Instance.ActiveCount}.");
+                $"got state={subject.State} active={GameplayContext.Instance.Conveyor.ActiveCount}.");
             yield break;
         }
 
@@ -116,33 +116,33 @@ public class QueueFlowScenarioTest : MonoBehaviour
             yield break;
         }
 
-        if (QueueManager.Instance.OccupiedSlots != 1 ||
-            ConveyorPathManager.Instance.ActiveCount != 0)
+        if (GameplayContext.Instance.Queue.OccupiedSlots != 1 ||
+            GameplayContext.Instance.Conveyor.ActiveCount != 0)
         {
             Fail(
                 $"After lap enqueue expected Occupied=1 Active=0, " +
-                $"got Occupied={QueueManager.Instance.OccupiedSlots} " +
-                $"Active={ConveyorPathManager.Instance.ActiveCount}.");
+                $"got Occupied={GameplayContext.Instance.Queue.OccupiedSlots} " +
+                $"Active={GameplayContext.Instance.Conveyor.ActiveCount}.");
             yield break;
         }
 
         PassStep("Lap → Queue");
 
         Debug.Log($"{LogTag} Step 3: Queue → Conveyor");
-        if (!QueueManager.Instance.TryDispatchFromQueue(subject))
+        if (!GameplayContext.Instance.CollectorFlow.TryDispatchFromQueue(subject))
         {
             Fail("TryDispatchFromQueue returned false.");
             yield break;
         }
 
         if (subject.State != CollectorState.OnConveyor ||
-            ConveyorPathManager.Instance.ActiveCount != 1 ||
-            QueueManager.Instance.OccupiedSlots != 0)
+            GameplayContext.Instance.Conveyor.ActiveCount != 1 ||
+            GameplayContext.Instance.Queue.OccupiedSlots != 0)
         {
             Fail(
                 $"After queue dispatch expected OnConveyor Active=1 Occupied=0, " +
-                $"got state={subject.State} active={ConveyorPathManager.Instance.ActiveCount} " +
-                $"occupied={QueueManager.Instance.OccupiedSlots}.");
+                $"got state={subject.State} active={GameplayContext.Instance.Conveyor.ActiveCount} " +
+                $"occupied={GameplayContext.Instance.Queue.OccupiedSlots}.");
             yield break;
         }
 
@@ -170,9 +170,15 @@ public class QueueFlowScenarioTest : MonoBehaviour
             return false;
         }
 
-        if (!ConveyorPathManager.HasInstance)
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Conveyor == null)
         {
             Fail("ConveyorPathManager missing.");
+            return false;
+        }
+
+        if (GameplayContext.Instance == null || GameplayContext.Instance.Grid == null)
+        {
+            Fail("GridManager missing.");
             return false;
         }
 
@@ -181,9 +187,6 @@ public class QueueFlowScenarioTest : MonoBehaviour
 
     private static void EnsureManagers()
     {
-        if (!GridManager.HasInstance)
-            new GameObject("GridManager").AddComponent<GridManager>();
-
         if (!InputManager.HasInstance)
             new GameObject("InputManager").AddComponent<InputManager>();
 
@@ -193,7 +196,7 @@ public class QueueFlowScenarioTest : MonoBehaviour
     private CollectorUnit PickWaitingFrontWithCapacity()
     {
         _frontBuffer.Clear();
-        QueueManager.Instance.Waiting?.GetFronts(_frontBuffer);
+        GameplayContext.Instance.Queue.Waiting?.GetFronts(_frontBuffer);
 
         CollectorUnit best = null;
         for (int i = 0; i < _frontBuffer.Count; i++)

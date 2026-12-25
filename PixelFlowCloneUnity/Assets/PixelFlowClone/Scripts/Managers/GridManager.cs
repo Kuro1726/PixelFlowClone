@@ -11,7 +11,7 @@ namespace PixelFlowClone.Managers
     /// The playfield frame is fixed in the scene; GridSize only changes cell size/scale
     /// so blocks always fit inside that frame (inside the authored conveyor loop).
     /// </summary>
-    public class GridManager : Singleton<GridManager>
+    public class GridManager : MonoBehaviour
     {
         private const int PendingConsumedBlockPoolSize = 128;
         [Header("Scene")]
@@ -30,6 +30,7 @@ namespace PixelFlowClone.Managers
         private readonly Dictionary<Vector2Int, PixelBlock> _blocks = new();
         private readonly List<PendingConsumedBlock> _pendingConsumedBlocks = new();
         private readonly Queue<PendingConsumedBlock> _pendingConsumedBlockPool = new();
+        private GameConfigSO _config;
         private LevelDataSO _currentLevel;
         private Vector2 _runtimeOrigin;
         private float _runtimeCellSize = 1f;
@@ -39,9 +40,15 @@ namespace PixelFlowClone.Managers
 
         public LevelDataSO CurrentLevel => _currentLevel;
 
-        protected override void OnSingletonAwake()
+        private void Awake()
         {
             EnsurePendingConsumedBlockPool(PendingConsumedBlockPoolSize);
+        }
+
+        /// <summary>Supplies the tunables this grid reads. Called by GameplayContext.</summary>
+        public void Configure(GameConfigSO config)
+        {
+            _config = config;
         }
 
         public Vector2 PlayfieldCenter => _playfieldCenter;
@@ -376,26 +383,17 @@ namespace PixelFlowClone.Managers
 
         private float ResolveBlockHitPunchScale()
         {
-            GameConfigSO config = CollectorFlowCoordinator.HasInstance
-                ? CollectorFlowCoordinator.Instance.Config
-                : null;
-            return config != null ? config.BlockHitPunchScale : 1.15f;
+            return _config != null ? _config.BlockHitPunchScale : 1.15f;
         }
 
         private float ResolveBlockHitPunchDuration()
         {
-            GameConfigSO config = CollectorFlowCoordinator.HasInstance
-                ? CollectorFlowCoordinator.Instance.Config
-                : null;
-            return config != null ? config.BlockHitPunchDuration : 0.07f;
+            return _config != null ? _config.BlockHitPunchDuration : 0.07f;
         }
 
         private float ResolveBlockHitShrinkDuration()
         {
-            GameConfigSO config = CollectorFlowCoordinator.HasInstance
-                ? CollectorFlowCoordinator.Instance.Config
-                : null;
-            return config != null ? config.BlockHitShrinkDuration : 0.16f;
+            return _config != null ? _config.BlockHitShrinkDuration : 0.16f;
         }
 
         private sealed class PendingConsumedBlock

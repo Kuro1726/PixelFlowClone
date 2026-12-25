@@ -239,9 +239,9 @@ namespace PixelFlowClone.VFX
 
         private void ApplyGameConfig()
         {
-            GameConfigSO config = ConveyorPathManager.HasInstance
-                ? ConveyorPathManager.Instance.Config
-                : null;
+            ConveyorPathManager conveyor =
+                GameplayContext.Instance != null ? GameplayContext.Instance.Conveyor : null;
+            GameConfigSO config = conveyor != null ? conveyor.Config : null;
             if (config == null)
                 return;
 

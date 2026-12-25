@@ -17,14 +17,15 @@ namespace PixelFlowClone.Tests.PlayMode
         {
             yield return PlayModeTestHelpers.LoadGameplayAndApplyLevel(0);
 
-            Assume.That(QueueManager.HasInstance, Is.True);
-            Assume.That(ConveyorPathManager.HasInstance, Is.True);
-            Assume.That(GridManager.HasInstance, Is.True);
+            Assume.That(GameplayContext.Instance, Is.Not.Null);
+            Assume.That(GameplayContext.Instance.Queue, Is.Not.Null);
+            Assume.That(GameplayContext.Instance.Conveyor, Is.Not.Null);
+            Assume.That(GameplayContext.Instance.Grid, Is.Not.Null);
 
             // No blocks → capacity stays > 0 so lap goes to queue instead of exiting mid-path.
-            GridManager.Instance.ClearGrid();
+            GameplayContext.Instance.Grid.ClearGrid();
 
-            CollectorUnit subject = QueueManager.Instance.GetWaitingQueueFront();
+            CollectorUnit subject = GameplayContext.Instance.Queue.GetWaitingQueueFront();
             Assume.That(subject, Is.Not.Null, "No waiting front to dispatch.");
             Assume.That(subject.Capacity, Is.GreaterThan(0));
 
@@ -39,7 +40,7 @@ namespace PixelFlowClone.Tests.PlayMode
             try
             {
                 Assert.That(
-                    QueueManager.Instance.TryDispatchFromWaiting(subject),
+                    GameplayContext.Instance.CollectorFlow.TryDispatchFromWaiting(subject),
                     Is.True,
                     "Waiting → conveyor dispatch failed.");
 
